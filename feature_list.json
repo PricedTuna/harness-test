@@ -1,0 +1,212 @@
+[
+  {
+    "id": 1,
+    "name": "project_setup",
+    "title": "Setup inicial del proyecto",
+    "description": "Inicializa el proyecto NestJS con TypeORM/Prisma, configuración de variables de entorno y estructura de módulos base (auth, categories, bookmarks).",
+    "acceptance": [
+      "`npm run start:dev` levanta la app sin errores",
+      "Existe conexión configurada a PostgreSQL vía variables de entorno (.env + .env.example)",
+      "Los módulos `AuthModule`, `CategoriesModule` y `BookmarksModule` existen vacíos y están importados en `AppModule`",
+      "`npm run lint` y `npm run test` corren sin fallos sobre el esqueleto"
+    ],
+    "sdd": false,
+    "status": "done"
+  },
+  {
+    "id": 2,
+    "name": "user_entity",
+    "title": "Entidad User y migración",
+    "description": "Define la entidad User (id, email, password hasheado, createdAt) y su migración/schema.",
+    "acceptance": [
+      "El campo `email` es único a nivel de base de datos",
+      "El campo `password` nunca se serializa en las respuestas JSON (uso de `@Exclude` o `select: false`)",
+      "La migración corre sin errores contra una base de datos limpia",
+      "Existe un test unitario que verifica que el password no aparece al serializar la entidad"
+    ],
+    "sdd": false,
+    "status": "done"
+  },
+  {
+    "id": 3,
+    "name": "auth_register",
+    "title": "Endpoint POST /auth/register",
+    "description": "Registro de usuario con email y password. El password se hashea antes de persistir.",
+    "acceptance": [
+      "`POST /auth/register` con email y password válidos crea el usuario y responde 201 sin exponer el password",
+      "`POST /auth/register` con un email ya existente responde 409",
+      "`POST /auth/register` con email inválido o password menor a 8 caracteres responde 400 con detalle de validación",
+      "El password almacenado está hasheado (bcrypt/argon2), nunca en texto plano",
+      "test/auth.e2e-spec.ts cubre: registro exitoso, email duplicado, payload inválido"
+    ],
+    "sdd": true,
+    "status": "done"
+  },
+  {
+    "id": 4,
+    "name": "auth_login",
+    "title": "Endpoint POST /auth/login",
+    "description": "Login que valida credenciales y devuelve un JWT de acceso.",
+    "acceptance": [
+      "`POST /auth/login` con credenciales correctas responde 200 con un `accessToken`",
+      "`POST /auth/login` con password incorrecto responde 401",
+      "`POST /auth/login` con email no registrado responde 401 (mismo mensaje que password incorrecto, sin filtrar si el email existe)",
+      "El JWT incluye `sub` (userId) y expiración configurada",
+      "test/auth.e2e-spec.ts cubre: login exitoso, password incorrecto, email inexistente"
+    ],
+    "sdd": true,
+    "status": "done"
+  },
+  {
+    "id": 5,
+    "name": "jwt_guard",
+    "title": "JwtAuthGuard y estrategia Passport",
+    "description": "Guard reutilizable que protege endpoints y expone el usuario autenticado en `req.user`.",
+    "acceptance": [
+      "Una request sin header `Authorization` a un endpoint protegido responde 401",
+      "Una request con token inválido o expirado responde 401",
+      "Una request con token válido expone `req.user.id` en el controller",
+      "test/auth.e2e-spec.ts cubre: acceso sin token, token inválido, token válido"
+    ],
+    "sdd": true,
+    "status": "pending"
+  },
+  {
+    "id": 6,
+    "name": "category_entity",
+    "title": "Entidad Category y relación con User",
+    "description": "Define la entidad Category (id, name, userId) con relación N:1 hacia User.",
+    "acceptance": [
+      "Cada categoría pertenece a un único usuario vía `userId`",
+      "La migración corre sin errores contra una base de datos limpia",
+      "Existe un índice o constraint que evita nombres de categoría duplicados para el mismo usuario"
+    ],
+    "sdd": false,
+    "status": "pending"
+  },
+  {
+    "id": 7,
+    "name": "category_crud",
+    "title": "CRUD de categorías",
+    "description": "Endpoints GET, POST, PATCH, DELETE de /categories, protegidos por JwtAuthGuard, restringidos al usuario autenticado.",
+    "acceptance": [
+      "`GET /categories` devuelve solo las categorías del usuario autenticado",
+      "`POST /categories` crea categoría y responde 201; con `name` vacío responde 400",
+      "`PATCH /categories/:id` de una categoría de otro usuario responde 404 (no 403, para no filtrar existencia)",
+      "`DELETE /categories/:id` de una categoría inexistente responde 404",
+      "test/categories.e2e-spec.ts cubre: listar aislado por usuario, crear válido/inválido, editar ajena, borrar existente/inexistente"
+    ],
+    "sdd": true,
+    "status": "pending"
+  },
+  {
+    "id": 8,
+    "name": "bookmark_entity",
+    "title": "Entidad Bookmark",
+    "description": "Define la entidad Bookmark (id, title, url, description, categoryId nullable, tags array, userId, createdAt).",
+    "acceptance": [
+      "`categoryId` es nullable a nivel de base de datos",
+      "`tags` se persiste como array de strings",
+      "La migración corre sin errores contra una base de datos limpia"
+    ],
+    "sdd": false,
+    "status": "pending"
+  },
+  {
+    "id": 9,
+    "name": "bookmark_create",
+    "title": "Endpoint POST /bookmarks",
+    "description": "Crea un bookmark validando formato de URL y pertenencia de la categoría al usuario.",
+    "acceptance": [
+      "`POST /bookmarks` con `url` inválida responde 400",
+      "`POST /bookmarks` con `categoryId` de otro usuario responde 400",
+      "`POST /bookmarks` válido responde 201 con el bookmark creado asociado al `userId` del token",
+      "test/bookmarks.e2e-spec.ts cubre: creación válida, url inválida, categoría ajena"
+    ],
+    "sdd": true,
+    "status": "pending"
+  },
+  {
+    "id": 10,
+    "name": "bookmark_list_filters",
+    "title": "Endpoint GET /bookmarks con filtros",
+    "description": "Lista bookmarks del usuario autenticado, soportando filtros opcionales por categoryId, tag y búsqueda de texto.",
+    "acceptance": [
+      "`GET /bookmarks` sin query params devuelve todos los bookmarks del usuario",
+      "`GET /bookmarks?categoryId=` filtra correctamente por categoría",
+      "`GET /bookmarks?tag=` devuelve solo bookmarks que contienen ese tag",
+      "`GET /bookmarks?search=` filtra por coincidencia parcial en `title` o `description`",
+      "Nunca se devuelven bookmarks de otro usuario, incluso combinando filtros",
+      "test/bookmarks.e2e-spec.ts cubre: sin filtros, por categoría, por tag, por búsqueda, aislamiento entre usuarios"
+    ],
+    "sdd": true,
+    "status": "pending"
+  },
+  {
+    "id": 11,
+    "name": "bookmark_detail_update_delete",
+    "title": "Endpoints GET/PATCH/DELETE /bookmarks/:id",
+    "description": "Detalle, edición y borrado de un bookmark específico, restringido al dueño.",
+    "acceptance": [
+      "`GET /bookmarks/:id` de un bookmark ajeno responde 404",
+      "`PATCH /bookmarks/:id` actualiza solo los campos enviados y responde 200",
+      "`DELETE /bookmarks/:id` responde 200/204 y el recurso deja de aparecer en `GET /bookmarks`",
+      "test/bookmarks.e2e-spec.ts cubre: detalle propio/ajeno, edición parcial, borrado y confirmación de ausencia posterior"
+    ],
+    "sdd": true,
+    "status": "pending"
+  },
+  {
+    "id": 12,
+    "name": "category_delete_cascade",
+    "title": "Regla de negocio: borrado de categoría con bookmarks",
+    "description": "Al borrar una categoría con bookmarks asociados, esos bookmarks pasan a categoryId null en vez de eliminarse.",
+    "acceptance": [
+      "`DELETE /categories/:id` de una categoría con bookmarks asociados responde 200 y no elimina los bookmarks",
+      "Tras el borrado, los bookmarks afectados tienen `categoryId: null` al consultarlos",
+      "`DELETE /categories/:id` de una categoría sin bookmarks se comporta igual que antes (borrado simple)",
+      "test/categories.e2e-spec.ts cubre: borrado con bookmarks asociados y sin ellos"
+    ],
+    "sdd": true,
+    "status": "pending"
+  },
+  {
+    "id": 13,
+    "name": "global_error_handling",
+    "title": "Manejo global de errores y validación",
+    "description": "ExceptionFilter global y ValidationPipe con class-validator para respuestas de error consistentes.",
+    "acceptance": [
+      "Todo error de validación responde 400 con un array de mensajes por campo",
+      "Errores no controlados responden 500 con un mensaje genérico, sin exponer stack trace",
+      "El formato de error es consistente en todos los endpoints: `{ statusCode, message, error }`"
+    ],
+    "sdd": false,
+    "status": "pending"
+  },
+  {
+    "id": 14,
+    "name": "docker_setup",
+    "title": "Docker Compose (API + DB)",
+    "description": "Dockerfile de la API y docker-compose.yml que levanta API + PostgreSQL.",
+    "acceptance": [
+      "`docker-compose up` levanta ambos servicios sin pasos manuales adicionales",
+      "La API queda accesible en el puerto configurado y conecta correctamente a la DB del contenedor",
+      "Las migraciones corren automáticamente al iniciar (o vía comando documentado en README)"
+    ],
+    "sdd": false,
+    "status": "pending"
+  },
+  {
+    "id": 15,
+    "name": "readme_docs",
+    "title": "README con instrucciones de uso",
+    "description": "Documentación de setup, variables de entorno, comandos y ejemplos de requests para cada endpoint.",
+    "acceptance": [
+      "El README incluye pasos para levantar el proyecto local y con Docker",
+      "Incluye ejemplos de request/response para al menos: register, login, crear bookmark, listar con filtros",
+      "Incluye la lista de variables de entorno requeridas"
+    ],
+    "sdd": false,
+    "status": "pending"
+  }
+]
